@@ -6,7 +6,7 @@ import { useAuthStore } from "../../store/useAuthStore";
 import { useChatStore } from "../../store/useChatStore";
 import { APP_NAME, AppLogo } from "../AppLogo";
 import { UserButton } from "@clerk/react";
-
+import { useEffect } from "react";
 import { SearchField, Tabs } from "@heroui/react";
 import { MessageSquareIcon, UsersIcon } from "lucide-react";
 import { ConversationRow } from "./ConversationRow";
@@ -33,7 +33,21 @@ function ChatSidebar() {
 
   console.log(conversations);
   const users = useChatStore((state) => state.users);
+  const { socket } = useAuthStore();
 
+  // Your existing getConversations function
+
+  useEffect(() => {
+    if (!socket) return;
+
+    socket.on("newMessage", () => {
+      getConversations();
+    });
+
+    return () => {
+      socket.off("newMessage");
+    };
+  }, [socket]);
   const searchQuery = useChatStore((state) => state.searchQuery);
   const setSearchQuery = useChatStore((state) => state.setSearchQuery);
 
