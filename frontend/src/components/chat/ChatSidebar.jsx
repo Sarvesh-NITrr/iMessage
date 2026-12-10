@@ -33,21 +33,25 @@ function ChatSidebar() {
 
   console.log(conversations);
   const users = useChatStore((state) => state.users);
+  const moveConversationToTop = useChatStore(
+    (state) => state.moveConversationToTop,
+  );
   const { socket } = useAuthStore();
-
-  // Your existing getConversations function
 
   useEffect(() => {
     if (!socket) return;
 
-    socket.on("newMessage", () => {
-      getConversations();
-    });
+    const handleNewMessage = (newMessage) => {
+      moveConversationToTop(newMessage.senderId);
+    };
+
+    socket.on("newMessage", handleNewMessage);
 
     return () => {
-      socket.off("newMessage");
+      socket.off("newMessage", handleNewMessage);
     };
-  }, [socket]);
+  }, [socket, moveConversationToTop]);
+
   const searchQuery = useChatStore((state) => state.searchQuery);
   const setSearchQuery = useChatStore((state) => state.setSearchQuery);
 
@@ -71,21 +75,34 @@ function ChatSidebar() {
 
   const filteredConversations = normalizedSearchQuery
     ? conversationUsers.filter((conversation) =>
-        conversation.peer.name.toLowerCase().includes(normalizedSearchQuery),
-      )
+      conversation.peer.name.toLowerCase().includes(normalizedSearchQuery),
+    )
     : conversationUsers;
 
   const filteredUsers = normalizedSearchQuery
     ? allUsers.filter((user) =>
-        user.name.toLowerCase().includes(normalizedSearchQuery),
-      )
+      user.name.toLowerCase().includes(normalizedSearchQuery),
+    )
     : allUsers;
+  const getConversations = useChatStore((state) => state.getConversations);
+  useEffect(() => {
+    if (!socket) return;
+
+    const handleNewMessage = () => {
+      getConversations();
+    };
+
+    socket.on("newMessage", handleNewMessage);
+
+    return () => {
+      socket.off("newMessage", handleNewMessage);
+    };
+  }, [socket, getConversations]);
 
   return (
     <aside
-      className={`w-full shrink-0 flex-col overflow-hidden border-r border-border lg:w-72 ${
-        !isLargeScreen && activeConversationId ? "hidden lg:flex" : "flex"
-      }`}
+      className={`w-full shrink-0 flex-col overflow-hidden border-r border-border lg:w-72 ${!isLargeScreen && activeConversationId ? "hidden lg:flex" : "flex"
+        }`}
     >
       <div className="shrink-0 border-b border-border px-2 pb-2 pt-2.5 sm:px-3 sm:pt-3">
         <div className="flex items-center gap-2 px-0.5 sm:gap-2.5 sm:px-1">

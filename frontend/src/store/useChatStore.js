@@ -5,6 +5,8 @@ import { axiosInstance } from "../lib/axios";
 import { useAuthStore } from "./useAuthStore";
 import toast from "react-hot-toast";
 
+let activeMessageHandler = null;
+
 export const useChatStore = create(
   persist(
     (set, get) => ({
@@ -21,7 +23,6 @@ export const useChatStore = create(
       composerText: "",
       isSoundEnabled: true,
       isSendingMedia: false,
-
       getUsers: async () => {
         set({ isUsersLoading: true });
         try {
@@ -30,7 +31,7 @@ export const useChatStore = create(
             users: res.data,
             selectedUser:
               state.selectedUser &&
-              res.data.some((user) => user._id === state.selectedUser._id)
+                res.data.some((user) => user._id === state.selectedUser._id)
                 ? state.selectedUser
                 : null,
           }));
@@ -68,6 +69,31 @@ export const useChatStore = create(
         }
       },
 
+      moveConversationToTop: (partnerId) => {
+        if (!partnerId) return;
+        const { conversations, users } = get();
+        const existing = conversations.find(
+          (user) => String(user._id) === String(partnerId),
+        );
+        const partner =
+          existing ||
+          users.find((user) => String(user._id) === String(partnerId));
+
+        if (!partner) {
+          get().getConversations();
+          return;
+        }
+
+        set({
+          conversations: [
+            partner,
+            ...conversations.filter(
+              (user) => String(user._id) !== String(partnerId),
+            ),
+          ],
+        });
+      },
+
       sendMessage: async (messageData) => {
         const { selectedUser, messages } = get();
         if (!selectedUser) return false;
@@ -78,7 +104,7 @@ export const useChatStore = create(
             messageData,
           );
           set({ messages: [...messages, res.data], composerText: "" });
-          get().getConversations();
+          get().moveConversationToTop(selectedUser._id);
           return true;
         } catch (error) {
           toast.error(
@@ -94,20 +120,28 @@ export const useChatStore = create(
         const socket = useAuthStore.getState().socket;
         if (!socket) return;
 
-        socket.off("newMessage");
-        socket.on("newMessage", (newMessage) => {
-          // if im not the receiver don't do anything just return
+        if (activeMessageHandler) {
+          socket.off("newMessage", activeMessageHandler);
+        }
+
+        activeMessageHandler = (newMessage) => {
+          get().moveConversationToTop(newMessage.senderId);
+
+          // if im not the receiver don't append to the open chat
           if (String(newMessage.senderId) !== String(userId)) return;
 
           set({ messages: [...get().messages, newMessage] });
+        };
 
-          get().getConversations();
-        });
+        socket.on("newMessage", activeMessageHandler);
       },
 
       unsubscribeFromMessages: () => {
         const socket = useAuthStore.getState().socket;
-        socket?.off("newMessage");
+        if (socket && activeMessageHandler) {
+          socket.off("newMessage", activeMessageHandler);
+        }
+        activeMessageHandler = null;
       }, // Run When user logsout or not in the chatscreen
 
       setSelectedUser: (selectedUser) => set({ selectedUser }), // Run When clicked on a user
